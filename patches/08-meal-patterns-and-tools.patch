@@ -1,5 +1,5 @@
 diff --git a/Loop/Common/Models/CarbAbsorptionTime.swift b/Loop/Common/Models/CarbAbsorptionTime.swift
-index b26eb3dc..29d9056a 100644
+index b26eb3d..29d9056 100644
 --- a/Loop/Common/Models/CarbAbsorptionTime.swift
 +++ b/Loop/Common/Models/CarbAbsorptionTime.swift
 @@ -18,7 +18,7 @@ enum CarbAbsorptionTime: Int, CaseIterable {
@@ -12,7 +12,7 @@ index b26eb3dc..29d9056a 100644
      }
  }
 diff --git a/Loop/Loop.xcodeproj/project.pbxproj b/Loop/Loop.xcodeproj/project.pbxproj
-index dfcb0b95..82437b23 100644
+index f9e6271..de2dff9 100644
 --- a/Loop/Loop.xcodeproj/project.pbxproj
 +++ b/Loop/Loop.xcodeproj/project.pbxproj
 @@ -12,6 +12,8 @@
@@ -24,7 +24,7 @@ index dfcb0b95..82437b23 100644
  		1452F4A92A851C9400F8B9E4 /* AddEditFavoriteFoodViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1452F4A82A851C9400F8B9E4 /* AddEditFavoriteFoodViewModel.swift */; };
  		1452F4AB2A851EDF00F8B9E4 /* AddEditFavoriteFoodView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1452F4AA2A851EDF00F8B9E4 /* AddEditFavoriteFoodView.swift */; };
  		1452F4AD2A851F8800F8B9E4 /* HowAbsorptionTimeWorksView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1452F4AC2A851F8800F8B9E4 /* HowAbsorptionTimeWorksView.swift */; };
-@@ -762,6 +764,8 @@
+@@ -761,6 +763,8 @@
  /* Begin PBXFileReference section */
  		142CB7582A60BF2E0075748A /* EditMode.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = EditMode.swift; sourceTree = "<group>"; };
  		142CB75A2A60BFC30075748A /* FavoriteFoodsView.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = FavoriteFoodsView.swift; sourceTree = "<group>"; };
@@ -33,7 +33,7 @@ index dfcb0b95..82437b23 100644
  		1452F4A82A851C9400F8B9E4 /* AddEditFavoriteFoodViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AddEditFavoriteFoodViewModel.swift; sourceTree = "<group>"; };
  		1452F4AA2A851EDF00F8B9E4 /* AddEditFavoriteFoodView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AddEditFavoriteFoodView.swift; sourceTree = "<group>"; };
  		1452F4AC2A851F8800F8B9E4 /* HowAbsorptionTimeWorksView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HowAbsorptionTimeWorksView.swift; sourceTree = "<group>"; };
-@@ -1979,6 +1983,8 @@
+@@ -1976,6 +1980,8 @@
  				C191D2A025B3ACAA00C26C0B /* DosingStrategySelectionView.swift */,
  				149A28E32A8A63A700052EDF /* FavoriteFoodDetailView.swift */,
  				142CB75A2A60BFC30075748A /* FavoriteFoodsView.swift */,
@@ -42,7 +42,7 @@ index dfcb0b95..82437b23 100644
  				43D381611EBD9759007F8C8F /* HeaderValuesTableViewCell.swift */,
  				1452F4AC2A851F8800F8B9E4 /* HowAbsorptionTimeWorksView.swift */,
  				B43CF07D29434EC4008A520B /* HowMuteAlertWorkView.swift */,
-@@ -3433,6 +3439,8 @@
+@@ -3430,6 +3436,8 @@
  				1DA649A9244126DA00F61E75 /* InAppModalAlertScheduler.swift in Sources */,
  				43B260491ED248FB008CAA77 /* CarbEntryTableViewCell.swift in Sources */,
  				142CB75B2A60BFC30075748A /* FavoriteFoodsView.swift in Sources */,
@@ -52,10 +52,10 @@ index dfcb0b95..82437b23 100644
  				4302F4E11D4E9C8900F0FCAF /* TextFieldTableViewController.swift in Sources */,
  				1452F4AB2A851EDF00F8B9E4 /* AddEditFavoriteFoodView.swift in Sources */,
 diff --git a/Loop/Loop/Managers/LoopAppManager.swift b/Loop/Loop/Managers/LoopAppManager.swift
-index 04d561a0..1649c38d 100644
+index efe8d2a..5879660 100644
 --- a/Loop/Loop/Managers/LoopAppManager.swift
 +++ b/Loop/Loop/Managers/LoopAppManager.swift
-@@ -537,7 +537,8 @@ extension LoopAppManager: UNUserNotificationCenterDelegate {
+@@ -566,7 +566,8 @@ extension LoopAppManager: UNUserNotificationCenterDelegate {
               LoopNotificationCategory.remoteBolusFailure.rawValue,
               LoopNotificationCategory.remoteCarbs.rawValue,
               LoopNotificationCategory.remoteCarbsFailure.rawValue,
@@ -66,7 +66,7 @@ index 04d561a0..1649c38d 100644
          default:
              // For all others, banners are not to be displayed while in the foreground
 diff --git a/Loop/Loop/Managers/LoopDataManager.swift b/Loop/Loop/Managers/LoopDataManager.swift
-index 0a0170b1..d8f6d439 100644
+index 0a0170b..d8f6d43 100644
 --- a/Loop/Loop/Managers/LoopDataManager.swift
 +++ b/Loop/Loop/Managers/LoopDataManager.swift
 @@ -1015,7 +1015,10 @@ extension LoopDataManager {
@@ -82,7 +82,7 @@ index 0a0170b1..d8f6d439 100644
          let insulinEffectStartDate = nextCounteractionEffectDate.addingTimeInterval(.minutes(-5))
  
 diff --git a/Loop/Loop/Models/LoopConstants.swift b/Loop/Loop/Models/LoopConstants.swift
-index 909820ed..e30ae74f 100644
+index 909820e..e30ae74 100644
 --- a/Loop/Loop/Models/LoopConstants.swift
 +++ b/Loop/Loop/Models/LoopConstants.swift
 @@ -15,7 +15,8 @@ enum LoopConstants {
@@ -96,7 +96,7 @@ index 909820ed..e30ae74f 100644
      static let warningCarbEntryQuantity = HKQuantity(unit: .gram(), doubleValue: 200) // user is warned above this value
      
 diff --git a/Loop/Loop/View Controllers/CarbAbsorptionViewController.swift b/Loop/Loop/View Controllers/CarbAbsorptionViewController.swift
-index 971be941..eb19c4fa 100644
+index 971be94..eb19c4f 100644
 --- a/Loop/Loop/View Controllers/CarbAbsorptionViewController.swift	
 +++ b/Loop/Loop/View Controllers/CarbAbsorptionViewController.swift	
 @@ -98,7 +98,9 @@ final class CarbAbsorptionViewController: LoopChartsTableViewController, Identif
@@ -174,7 +174,7 @@ index 971be941..eb19c4fa 100644
          }
          guard indexPath.section == Section.entries.rawValue, indexPath.row < carbStatuses.count else { return }
 diff --git a/Loop/Loop/View Controllers/StatusTableViewController.swift b/Loop/Loop/View Controllers/StatusTableViewController.swift
-index 3e124fa7..356f11cb 100644
+index c59acb5..74a616e 100644
 --- a/Loop/Loop/View Controllers/StatusTableViewController.swift	
 +++ b/Loop/Loop/View Controllers/StatusTableViewController.swift	
 @@ -48,6 +48,8 @@ final class StatusTableViewController: LoopChartsTableViewController {
@@ -186,7 +186,7 @@ index 3e124fa7..356f11cb 100644
          
          setupToolbarItems()
          
-@@ -1637,6 +1639,8 @@ final class StatusTableViewController: LoopChartsTableViewController {
+@@ -1679,6 +1681,8 @@ final class StatusTableViewController: LoopChartsTableViewController {
                                            isOnboardingComplete: onboardingManager.isComplete,
                                            therapySettingsViewModelDelegate: deviceManager,
                                            delegate: self)
@@ -196,7 +196,7 @@ index 3e124fa7..356f11cb 100644
              rootView: SettingsView(viewModel: viewModel, localizedAppNameAndVersion: supportManager.localizedAppNameAndVersion)
                  .environmentObject(deviceManager.displayGlucosePreference)
 diff --git a/Loop/Loop/View Models/AddEditFavoriteFoodViewModel.swift b/Loop/Loop/View Models/AddEditFavoriteFoodViewModel.swift
-index 25099c4c..67a0d71a 100644
+index 25099c4..67a0d71 100644
 --- a/Loop/Loop/View Models/AddEditFavoriteFoodViewModel.swift	
 +++ b/Loop/Loop/View Models/AddEditFavoriteFoodViewModel.swift	
 @@ -28,6 +28,7 @@ final class AddEditFavoriteFoodViewModel: ObservableObject {
@@ -248,7 +248,7 @@ index 25099c4c..67a0d71a 100644
          }
          else {
 diff --git a/Loop/Loop/View Models/CarbEntryViewModel.swift b/Loop/Loop/View Models/CarbEntryViewModel.swift
-index b8d3b2dc..8c8fd51c 100644
+index b8d3b2d..8c8fd51 100644
 --- a/Loop/Loop/View Models/CarbEntryViewModel.swift	
 +++ b/Loop/Loop/View Models/CarbEntryViewModel.swift	
 @@ -66,6 +66,9 @@ final class CarbEntryViewModel: ObservableObject {
@@ -347,7 +347,7 @@ index b8d3b2dc..8c8fd51c 100644
  
              if let foodType = entry.foodType {
 diff --git a/Loop/Loop/View Models/FavoriteFoodsViewModel.swift b/Loop/Loop/View Models/FavoriteFoodsViewModel.swift
-index 48934d1c..29a9cad0 100644
+index 48934d1..29a9cad 100644
 --- a/Loop/Loop/View Models/FavoriteFoodsViewModel.swift	
 +++ b/Loop/Loop/View Models/FavoriteFoodsViewModel.swift	
 @@ -36,7 +36,7 @@ final class FavoriteFoodsViewModel: ObservableObject {
@@ -378,19 +378,19 @@ index 48934d1c..29a9cad0 100644
                  UserDefaults.standard.favoriteFoods = newValue
              }
 diff --git a/Loop/Loop/View Models/SettingsViewModel.swift b/Loop/Loop/View Models/SettingsViewModel.swift
-index d4b48766..4f74dc04 100644
+index 4ce2c1b..c381aa4 100644
 --- a/Loop/Loop/View Models/SettingsViewModel.swift	
 +++ b/Loop/Loop/View Models/SettingsViewModel.swift	
-@@ -75,6 +75,7 @@ public class SettingsViewModel: ObservableObject {
+@@ -69,6 +69,7 @@ public class SettingsViewModel: ObservableObject {
+     let pumpManagerSettingsViewModel: PumpManagerViewModel
      let cgmManagerSettingsViewModel: CGMManagerViewModel
      let servicesViewModel: ServicesViewModel
-     let criticalEventLogExportViewModel: CriticalEventLogExportViewModel
 +    var overridePresetsProvider: () -> [TemporaryScheduleOverridePreset] = { [] } // CUSTOM (rdeboer180): preset reminders
      let therapySettings: () -> TherapySettings
      let sensitivityOverridesEnabled: Bool
      let isOnboardingComplete: Bool
 diff --git a/Loop/Loop/Views/AddEditFavoriteFoodView.swift b/Loop/Loop/Views/AddEditFavoriteFoodView.swift
-index 5e647ca0..13cca4eb 100644
+index 5e647ca..13cca4e 100644
 --- a/Loop/Loop/Views/AddEditFavoriteFoodView.swift
 +++ b/Loop/Loop/Views/AddEditFavoriteFoodView.swift
 @@ -28,8 +28,8 @@ struct AddEditFavoriteFoodView: View {
@@ -416,7 +416,7 @@ index 5e647ca0..13cca4eb 100644
                  .padding(.bottom, 2)
          }
 diff --git a/Loop/Loop/Views/CarbEntryView.swift b/Loop/Loop/Views/CarbEntryView.swift
-index bb374fce..559ad742 100644
+index bb374fc..559ad74 100644
 --- a/Loop/Loop/Views/CarbEntryView.swift
 +++ b/Loop/Loop/Views/CarbEntryView.swift
 @@ -99,7 +99,7 @@ struct CarbEntryView: View, HorizontalSizeClassOverride {
@@ -440,7 +440,7 @@ index bb374fce..559ad742 100644
                  .padding(.bottom, 2)
          }
 diff --git a/Loop/Loop/Views/FavoriteFoodsView.swift b/Loop/Loop/Views/FavoriteFoodsView.swift
-index d3042208..ddc855b4 100644
+index d304220..ddc855b 100644
 --- a/Loop/Loop/Views/FavoriteFoodsView.swift
 +++ b/Loop/Loop/Views/FavoriteFoodsView.swift
 @@ -9,6 +9,7 @@
@@ -563,7 +563,7 @@ index d3042208..ddc855b4 100644
          if editMode.isEditing {
 diff --git a/Loop/Loop/Views/MealToolsView.swift b/Loop/Loop/Views/MealToolsView.swift
 new file mode 100644
-index 00000000..7a13f551
+index 0000000..424d92a
 --- /dev/null
 +++ b/Loop/Loop/Views/MealToolsView.swift
 @@ -0,0 +1,87 @@
@@ -656,7 +656,7 @@ index 00000000..7a13f551
 +}
 diff --git a/Loop/Loop/Views/PresetRemindersView.swift b/Loop/Loop/Views/PresetRemindersView.swift
 new file mode 100644
-index 00000000..e71a8fca
+index 0000000..e71a8fc
 --- /dev/null
 +++ b/Loop/Loop/Views/PresetRemindersView.swift
 @@ -0,0 +1,262 @@
@@ -923,7 +923,7 @@ index 00000000..e71a8fca
 +    }
 +}
 diff --git a/Loop/Loop/Views/SettingsView.swift b/Loop/Loop/Views/SettingsView.swift
-index 4ae0acf9..3a03a982 100644
+index c1c9ea8..f7cfd70 100644
 --- a/Loop/Loop/Views/SettingsView.swift
 +++ b/Loop/Loop/Views/SettingsView.swift
 @@ -78,6 +78,13 @@ public struct SettingsView: View {
