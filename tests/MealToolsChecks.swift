@@ -116,73 +116,76 @@ struct MealToolsChecks {
     // MARK: - 🥜 Delayed metabolic response curve
 
     static func curveChecks() throws {
-        // Source data: six zoodle-dinner nights, 12 h entries (stacked-meals-results.json).
-        let data = DelayedMetabolicResponseData.observedLateRiseMidpointHours
-        require(data == [6.12, 5.84, 4.31, 4.56, 7.61, 7.66], "Observed midpoints must match the research JSON")
-        require(near(DelayedMetabolicResponseData.averageFraction, 6.0166666667 / 12, 1e-6), "Average late rise is 6h01m after a 12h entry (50.1%)")
-        require(near(DelayedMetabolicResponseData.earliestFraction, 4.31 / 12, 1e-9) && near(DelayedMetabolicResponseData.latestFraction, 7.66 / 12, 1e-9), "Observed spread 35.9%–63.8%")
+        // v3 (2026-12-11) = 70% v2 + 30% v1 on the cumulative curve.
+        let v2: [(t: Double, p: Double)] = [(0, 0), (1.0 / 12, 0.12), (3.0 / 12, 0.46), (5.0 / 12, 0.65), (7.0 / 12, 0.83), (8.0 / 12, 0.91), (10.0 / 12, 0.98), (1, 1)]
+        let v1: [(t: Double, p: Double)] = [(0, 0), (0.125, 0.05), (0.25, 0.13), (0.36, 0.23), (0.43, 0.33), (0.57, 0.60), (0.64, 0.70), (0.80, 0.86), (1, 1)]
+        func lerp(_ k: [(t: Double, p: Double)], _ t: Double) -> Double {
+            for i in 1..<k.count where t <= k[i].t {
+                return k[i - 1].p + (t - k[i - 1].t) / (k[i].t - k[i - 1].t) * (k[i].p - k[i - 1].p)
+            }
+            return 1
+        }
+        let blend = { (t: Double) in 0.7 * lerp(v2, t) + 0.3 * lerp(v1, t) }
 
         let model = DelayedMetabolicResponseAbsorption()
         let knees = DelayedMetabolicResponseAbsorption.knees
 
-        // Knees are anchored on the data: wave bounds = rounded earliest/latest midpoints, peak segment centred on the mean.
-        require(near(knees[3].t, (DelayedMetabolicResponseData.earliestFraction * 100).rounded() / 100), "Wave onset knee = earliest observed midpoint fraction")
-        require(near(knees[6].t, (DelayedMetabolicResponseData.latestFraction * 100).rounded() / 100), "Wave end knee = latest observed midpoint fraction")
-        let peak = DelayedMetabolicResponseAbsorption.peakRateWindow
-        require(near((peak.lowerBound + peak.upperBound) / 2, 0.50) && abs(DelayedMetabolicResponseData.averageFraction - 0.50) < 0.005, "Peak-rate segment is centred on the observed 50% average")
+        // Every knee is the blend, to the 3 decimals written in the source.
+        for k in knees {
+            require(near(k.p, blend(k.t), 0.0006), "Knee at \(k.t) = 0.7·v2 + 0.3·v1 (\(blend(k.t)))")
+        }
+        // Between knees the shipped curve stays within 0.002 of the exact blend.
+        for i in 0...1200 {
+            let t = Double(i) / 1200
+            require(abs(model.percentAbsorptionAtPercentTime(t) - blend(t)) < 0.0006, "Curve tracks the blend at \(t)")
+        }
 
         // Shape invariants.
         require(knees.first!.t == 0 && knees.first!.p == 0 && knees.last!.t == 1 && knees.last!.p == 1, "Curve spans 0→1")
         for i in 1..<knees.count {
             require(knees[i].t > knees[i - 1].t && knees[i].p > knees[i - 1].p, "Knees strictly increasing (invertible)")
         }
-        var maxRate = 0.0, maxSeg = -1
+        func rate(_ a: Double, _ b: Double) -> Double { (model.percentAbsorptionAtPercentTime(b) - model.percentAbsorptionAtPercentTime(a)) / (b - a) }
+        let fastest = DelayedMetabolicResponseAbsorption.peakRateWindow
+        let late = DelayedMetabolicResponseAbsorption.lateRiseWindow
+        let early = rate(fastest.lowerBound, fastest.upperBound)
+        let dip = rate(0.25, 0.36)
+        let rise = rate(late.lowerBound, late.upperBound)
+        require(near(early, 1.6, 0.01), "Fastest segment 1–3 h at 1.6× the mean")
+        require(rise > dip * 1.2, "Late rise (\(rise)) is faster than the 3–4.3 h dip (\(dip))")
+        require(rise < early, "Late rise stays smaller than the early peak")
         for i in 1..<knees.count {
             let r = (knees[i].p - knees[i - 1].p) / (knees[i].t - knees[i - 1].t)
-            if r > maxRate { maxRate = r; maxSeg = i }
+            require(r <= early * 1.03, "No segment meaningfully faster than the advertised fastest window")
         }
-        require(knees[maxSeg - 1].t == peak.lowerBound && knees[maxSeg].t == peak.upperBound, "Fastest segment is the advertised peak window 0.43–0.57")
-        require(maxRate < 2.0 && maxRate > 1.5, "Peak rate (1.93× mean) stays below the parabolic model's 2× peak")
 
-        // Pointwise: monotone, bounded, rate non-negative, inverse consistent, totals conserved.
+        // Pointwise: monotone, bounded, inverse consistent, totals conserved.
         var last = -1.0
         for i in 0...1000 {
             let t = Double(i) / 1000
             let p = model.percentAbsorptionAtPercentTime(t)
-            require(p >= last - 1e-12 && p >= 0 && p <= 1, "Cumulative absorption monotone and bounded at t=\(t)")
-            require(model.percentRateAtPercentTime(t) >= 0, "Rate never negative")
-            require(near(model.percentTimeAtPercentAbsorption(p), t, 1e-9), "Inverse round-trips at t=\(t)")
+            require(p >= last && p >= 0 && p <= 1, "Monotone and bounded at \(t)")
+            if p > 0 && p < 1 { require(near(model.percentTimeAtPercentAbsorption(p), t, 1e-9), "Inverse at \(t)") }
             last = p
         }
         require(model.percentAbsorptionAtPercentTime(-0.1) == 0 && model.percentAbsorptionAtPercentTime(1.5) == 1, "Clamped outside 0…1")
         require(near(model.absorbedCarbs(of: 300, atTime: 12 * 3600, absorptionTime: 12 * 3600), 300), "All 300 g absorbed at the end of a 12 h entry")
         require(near(model.absorbedCarbs(of: 300, atTime: 6 * 3600, absorptionTime: 12 * 3600) + model.unabsorbedCarbs(of: 300, atTime: 6 * 3600, absorptionTime: 12 * 3600), 300), "Absorbed + unabsorbed = total")
 
-        // Duration scaling: the same percent-time shape applies to any selected duration.
+        // Numbers quoted in the curve's doc comment, at a 12 h entry.
+        func pct(_ h: Double) -> Double { model.percentAbsorptionAtPercentTime(h / 12) }
+        require(near(pct(3), 0.361) && near(pct(5), 0.548, 0.001) && near(pct(8), 0.855), "Documented 12 h milestones")
+        require(pct(5) < lerp(v2, 5.0 / 12) - 0.09, "About 10 points more on board at 5 h than v2")
+
+        // Preview windows scale with the selected duration.
         for hours in [6.0, 8.0, 9.0, 12.0] {
             let d = hours * 3600
-            require(near(model.absorbedCarbs(of: 100, atTime: 0.5 * d, absorptionTime: d), 100 * model.percentAbsorptionAtPercentTime(0.5)), "Half-way absorption identical at \(hours) h")
-            let window = DelayedMetabolicResponsePreview().peakAbsorptionWindow(after: d)
-            require(near(window.lowerBound, 0.43 * d) && near(window.upperBound, 0.57 * d), "Preview peak window scales with duration (\(hours) h)")
+            let p = DelayedMetabolicResponsePreview()
+            let w = p.peakAbsorptionWindow(after: d), l = p.lateRiseWindow(after: d)
+            require(near(w.lowerBound, d / 12) && near(w.upperBound, d / 4), "Fastest window scales (\(hours) h)")
+            require(near(l.lowerBound, 0.43 * d) && near(l.upperBound, 0.57 * d), "Late-rise window scales (\(hours) h)")
+            require(near(p.absorbed(0.5, after: d), d * model.percentTimeAtPercentAbsorption(0.5)), "Preview half-absorbed matches the model (\(hours) h)")
         }
-
-        // Numbers quoted in the curve's doc comment / UI, at a 12 h entry.
-        func pct(_ h: Double) -> Double { model.percentAbsorptionAtPercentTime(h / 12) }
-        require(near(pct(1.5), 0.05) && near(pct(3), 0.13) && near(pct(4.32), 0.23) && near(pct(6.84), 0.60) && near(pct(9.6), 0.86), "Documented 12 h milestones")
-        require(near(model.absorbedCarbs(of: 100, atTime: 6 * 3600, absorptionTime: 12 * 3600), 46.5, 0.01), "46.5% absorbed at the 6 h midpoint of a 12 h entry")
-
-        // It is genuinely more delayed than the fork's global model.
-        let pl = PiecewiseLinearAbsorption()
-        for t in [0.25, 0.5, 0.75] {
-            require(model.percentAbsorptionAtPercentTime(t) < pl.percentAbsorptionAtPercentTime(t), "Delayed curve lags PiecewiseLinear at \(t)")
-        }
-
-        // Preview text and model agree.
-        let preview = DelayedMetabolicResponsePreview()
-        require(near(preview.averageLateResponse(after: 12 * 3600) / 3600, 6.0166666667, 1e-6), "Preview average = data average")
-        require(near(preview.averageLateResponse(after: 6 * 3600) * 2, preview.averageLateResponse(after: 12 * 3600)), "Preview timing scales with duration")
-        let range = preview.observedTimingRange(after: 12 * 3600)
-        require(near(range.lowerBound / 3600, 4.31, 1e-6) && near(range.upperBound / 3600, 7.66, 1e-6), "Preview spread = observed spread")
 
         // Identifiers are stable and the retired preview identifier is not accepted.
         require(MealAbsorptionPattern.delayedMetabolicV1 == "delayed-metabolic-v1" && MealAbsorptionPattern.standard == "standard-v1", "Persisted identifiers unchanged")

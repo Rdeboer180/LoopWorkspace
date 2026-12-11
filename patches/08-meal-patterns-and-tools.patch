@@ -566,7 +566,7 @@ new file mode 100644
 index 0000000..424d92a
 --- /dev/null
 +++ b/Loop/Loop/Views/MealToolsView.swift
-@@ -0,0 +1,87 @@
+@@ -0,0 +1,88 @@
 +//
 +//  MealToolsView.swift
 +//  Loop
@@ -608,9 +608,10 @@ index 0000000..424d92a
 +            if identifier == MealAbsorptionPattern.delayedMetabolicV1 {
 +                let preview = DelayedMetabolicResponsePreview()
 +                let peak = preview.peakAbsorptionWindow(after: duration)
++                let late = preview.lateRiseWindow(after: duration)
 +                let half = preview.absorbed(0.5, after: duration)
 +                let most = preview.absorbed(0.9, after: duration)
-+                Text("Loop will model the fastest absorption \(hours(peak.lowerBound))–\(hours(peak.upperBound)) after eating, half absorbed by \(hours(half)) and 90% by \(hours(most)) (measured on \(DelayedMetabolicResponsePreview.sampleCount) dessert nights).")
++                Text("Loop will model the fastest absorption \(hours(peak.lowerBound))–\(hours(peak.upperBound)) after eating and a smaller late rise \(hours(late.lowerBound))–\(hours(late.upperBound)), half absorbed by \(hours(half)) and 90% by \(hours(most)). Built from \(DelayedMetabolicResponsePreview.sampleCount) measured dessert nights, with the earlier curve's late rise added back.")
 +                    .font(.footnote)
 +                Text("Timing scales with the selected duration. This changes this entry's carb prediction and dosing. Glucose rises are not measured carb absorption, and a strong early rise still absorbs the entry early.")
 +                    .font(.footnote).foregroundColor(.secondary)
