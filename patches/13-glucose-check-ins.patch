@@ -1,0 +1,157 @@
+diff --git a/Loop/Loop/Managers/DeviceDataManager.swift b/Loop/Loop/Managers/DeviceDataManager.swift
+--- a/Loop/Loop/Managers/DeviceDataManager.swift
++++ b/Loop/Loop/Managers/DeviceDataManager.swift
+@@ -1325,6 +1325,15 @@
+ // MARK: - GlucoseStoreDelegate
+ extension DeviceDataManager: GlucoseStoreDelegate {
+     func glucoseStoreHasUpdatedGlucoseData(_ glucoseStore: GlucoseStore) {
++        if UserDefaults.standard.bool(forKey: GlucoseCheckIn.evening) || UserDefaults.standard.bool(forKey: GlucoseCheckIn.run) {
++            glucoseStore.getGlucoseSamples(start: Date().addingTimeInterval(-1440), end: Date()) { [weak self] result in
++                guard case .success(let samples) = result else { return }
++                DispatchQueue.main.async {
++                    guard let manager = self?.loopManager else { return }
++                    GlucoseCheckIn.evaluate(samples, current: manager.settings.scheduleOverride)
++                }
++            }
++        }
+         remoteDataServicesManager.triggerUpload(for: .glucose)
+     }
+ }
+diff --git a/Loop/Loop/Managers/LoopAppManager.swift b/Loop/Loop/Managers/LoopAppManager.swift
+--- a/Loop/Loop/Managers/LoopAppManager.swift
++++ b/Loop/Loop/Managers/LoopAppManager.swift
+@@ -545,6 +545,10 @@
+     func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification, withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void) {
+         // CUSTOM (rdeboer180): preset reminder requests carry their own identifiers, so match
+         // them by category to show the banner in the foreground (patch 12). Revert: delete.
++        if notification.request.identifier.hasPrefix(GlucoseCheckIn.prefix) {
++            completionHandler([.list, .banner])
++            return
++        }
+         if notification.request.content.categoryIdentifier == PresetReminderStore.notificationCategory {
+             completionHandler([.badge, .sound, .list, .banner])
+             return
+diff --git a/Loop/Loop/Managers/NotificationManager.swift b/Loop/Loop/Managers/NotificationManager.swift
+--- a/Loop/Loop/Managers/NotificationManager.swift
++++ b/Loop/Loop/Managers/NotificationManager.swift
+@@ -267,3 +267,61 @@
+         return String(format: NSLocalizedString("Remote Carbs Entry: %d grams", comment: "The carb amount message for a remote carbs entry notification. (1: Carb amount in grams)"), Int(amountInGrams))
+     }
+ }
++
++// Optional local check-ins. No dosing, carb writes, or override changes.
++enum GlucoseCheckIn {
++    static let prefix = "Loop.glucoseCheck."
++    static let evening = prefix + "evening"
++    static let run = prefix + "run"
++    static let recheck = prefix + "recheck"
++
++    static func post(_ id: String, title: String, body: String, delay: TimeInterval = 1,
++                     completion: @escaping (Bool) -> Void = { _ in }) {
++        NotificationManager.getAuthorization { status in
++            guard status == .authorized || status == .provisional else {
++                DispatchQueue.main.async { completion(false) }
++                return
++            }
++            let content = UNMutableNotificationContent()
++            content.title = title
++            content.body = body
++            let trigger = UNTimeIntervalNotificationTrigger(timeInterval: delay, repeats: false)
++            let request = UNNotificationRequest(identifier: id, content: content, trigger: trigger)
++            UNUserNotificationCenter.current().add(request) { error in
++                DispatchQueue.main.async { completion(error == nil) }
++            }
++        }
++    }
++
++    // Called on the main queue. Remember the planned end because Loop can
++    // clear an expired override before the next sensor reading arrives.
++    static func evaluate(_ samples: [StoredGlucoseSample], current: TemporaryScheduleOverride?, now: Date = Date()) {
++        let defaults = UserDefaults.standard
++        let readings = samples.filter { !$0.wasUserEntered && !$0.isDisplayOnly && $0.startDate <= now }
++            .sorted { $0.startDate < $1.startDate }
++        guard let last = readings.last, now.timeIntervalSince(last.startDate) < 360 else { return }
++        let value = last.quantity.doubleValue(for: .milligramsPerDeciliter)
++        if defaults.bool(forKey: run) {
++            let key = run + ".expiry"
++            if let active = current, active.isActive(at: now),
++               case .preset(let preset) = active.context,
++               preset.name.range(of: #"\brun\b"#, options: [.regularExpression, .caseInsensitive]) != nil {
++                defaults.set(active.actualEndDate, forKey: key)
++            } else if let expiry = defaults.object(forKey: key) as? Date {
++                defaults.removeObject(forKey: key)
++                if (0..<900).contains(now.timeIntervalSince(expiry)), value >= 70 {
++                    post(run, title: "Run override ended", body: "Check your glucose trend and active insulin after your run.")
++                    return
++                }
++            }
++        }
++        guard defaults.bool(forKey: evening), (17..<23).contains(Calendar.current.component(.hour, from: now)),
++              (70...90).contains(value),
++              let prior = readings.first(where: { (780...1020).contains(last.startDate.timeIntervalSince($0.startDate)) }),
++              prior.quantity.doubleValue(for: .milligramsPerDeciliter) - value >= 10,
++              readings.filter({ $0.startDate >= prior.startDate }).allSatisfy({ $0.quantity.doubleValue(for: .milligramsPerDeciliter) >= 70 }),
++              now.timeIntervalSince(defaults.object(forKey: evening + ".last") as? Date ?? .distantPast) >= 3600 else { return }
++        defaults.set(now, forKey: evening + ".last")
++        post(evening, title: "Evening trend", body: "Glucose has fallen over the last 15 minutes. Check your current reading and trend.")
++    }
++}
+diff --git a/Loop/Loop/Views/AlertManagementView.swift b/Loop/Loop/Views/AlertManagementView.swift
+--- a/Loop/Loop/Views/AlertManagementView.swift
++++ b/Loop/Loop/Views/AlertManagementView.swift
+@@ -6,6 +6,7 @@
+ //  Copyright © 2022 LoopKit Authors. All rights reserved.
+ //
+ 
++import UserNotifications
+ import SwiftUI
+ import LoopCore
+ import LoopKit
+@@ -21,6 +22,39 @@
+ 
+     @State private var showMuteAlertOptions: Bool = false
+     @State private var showHowMuteAlertWork: Bool = false
++
++    @AppStorage(GlucoseCheckIn.evening) private var evening = false
++    @AppStorage(GlucoseCheckIn.run) private var run = false
++    @AppStorage("Loop.glucoseCheck.due") private var due = 0.0
++    @State private var failed = false
++    @State private var scheduling = false
++
++    private var glucoseChecks: some View {
++        Section(header: Text("Glucose check-ins"), footer: DescriptiveText(label: "Optional reminders with fresh sensor data. Use one app for check-ins to avoid duplicates. Keep CGM alerts on.")) {
++            Toggle("Evening trend · 5–11 pm", isOn: $evening)
++            Toggle("Run override ended", isOn: $run)
++                .onChange(of: run) { enabled in
++                    if !enabled { UserDefaults.standard.removeObject(forKey: GlucoseCheckIn.run + ".expiry") }
++                }
++            if due > Date().timeIntervalSince1970 {
++                Text("Low recheck at " + Date(timeIntervalSince1970: due).formatted(date: .omitted, time: .shortened))
++                Button("Cancel recheck") {
++                    UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: [GlucoseCheckIn.recheck])
++                    due = 0
++                }
++            } else {
++                Button("Treated low · Recheck in 15 min") {
++                    scheduling = true
++                    GlucoseCheckIn.post(GlucoseCheckIn.recheck, title: "Low recheck", body: "Check your current glucose and follow your low plan.", delay: 900) { success in
++                        scheduling = false
++                        failed = !success
++                        if success { due = Date().timeIntervalSince1970 + 900 }
++                    }
++                }.disabled(scheduling)
++            }
++            if failed { Text("Recheck unavailable. Check notification permissions.") }
++        }
++    }
+ 
+     private var formatter: DateComponentsFormatter = {
+         let formatter = DateComponentsFormatter()
+@@ -64,6 +98,7 @@
+ 
+     var body: some View {
+         List {
++            glucoseChecks
+             alertPermissionsSection
+             if FeatureFlags.criticalAlertsEnabled {
+                 muteAlertsSection
