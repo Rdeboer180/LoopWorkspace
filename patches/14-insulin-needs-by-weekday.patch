@@ -1,0 +1,209 @@
+diff --git a/Loop/Loop/Views/PresetRemindersView.swift b/Loop/Loop/Views/PresetRemindersView.swift
+index dc7f83c..da1aa3c 100644
+--- a/Loop/Loop/Views/PresetRemindersView.swift
++++ b/Loop/Loop/Views/PresetRemindersView.swift
+@@ -100,9 +100,13 @@ final class PresetReminderStore: ObservableObject {
+                        body: "\(Self.describe(existing)) is already set in Loop, so it was left running. Start the preset from the heart if you want it.")
+                 continue
+             }
+-            startPreset(preset, now)
++            // CUSTOM (rdeboer180): this weekday's insulin needs, when one is set (patch 14). Only
++            // the started copy changes; the saved preset, its target range and duration do not.
++            var today = preset
++            if let needs = item.insulinNeeds(for: occurrence) { today.settings.insulinNeedsScaleFactor = needs }
++            startPreset(today, now)
+             notify(item, title: "Started: \(preset.symbol) \(preset.name)",
+-                   body: "Recurring preset, \(Self.time(item)). \(Self.ending(preset)) Cancel it from the heart in Loop.")
++                   body: "Recurring preset, \(Self.time(item)). \(Self.needs(today, on: occurrence)) \(Self.ending(preset)) Cancel it from the heart in Loop.")
+         }
+         if changed { UserDefaults.standard.set(handled, forKey: Self.handledKey) }
+     }
+@@ -131,6 +135,13 @@ final class PresetReminderStore: ObservableObject {
+ 
+     private static func time(_ item: RecurringPresetReminder) -> String { String(format: "%02d:%02d", item.hour, item.minute) }
+ 
++    /// "Insulin needs 60% on Friday." The number Loop is actually running, whether or not that day has its own.
++    private static func needs(_ started: TemporaryScheduleOverridePreset, on occurrence: Date) -> String {
++        "Insulin needs \(percent(started.settings.effectiveInsulinNeedsScaleFactor)) on \(Calendar.current.weekdaySymbols[Calendar.current.component(.weekday, from: occurrence) - 1])."
++    }
++
++    static func percent(_ value: Double) -> String { "\(Int((value * 100).rounded()))%" }
++
+     private static func ending(_ preset: TemporaryScheduleOverridePreset) -> String {
+         switch preset.duration {
+         case .indefinite: return "It runs until you cancel it."
+@@ -171,7 +182,7 @@ final class PresetReminderStore: ObservableObject {
+         guard !busy else { throw Failure("A reminder update is already in progress.") }
+         guard storageIsReadable else { throw Failure("Saved reminders must be recovered before they can be changed.") }
+         guard values.count <= 6, Set(values.map(\.id)).count == values.count, values.allSatisfy(\.isValid) else {
+-            throw Failure("Use up to six reminders, each with a time and at least one weekday.")
++            throw Failure("Use up to six reminders, each with a time and at least one weekday. Insulin needs by day must be between 30% and 130%.")
+         }
+         let available = presets(), byID = Dictionary(uniqueKeysWithValues: available.map { ($0.id, $0) })
+         guard values.allSatisfy({ !$0.enabled || byID[$0.presetID] != nil }) else {
+@@ -260,6 +271,9 @@ struct PresetRemindersView: View {
+                             Text(presets.first(where: { $0.id == item.presetID }).map { $0.symbol + " " + $0.name } ?? "Preset removed")
+                             Text(String(format: "%02d:%02d", item.hour, item.minute) + " · " + days(item.weekdays) + (item.enabled ? (item.startsAutomatically ? " · Starts automatically" : " · Reminder only") : " · Off"))
+                                 .font(.footnote).foregroundColor(.secondary)
++                            if item.startsAutomatically, !item.insulinNeedsByWeekday.isEmpty { // CUSTOM (rdeboer180): patch 14
++                                Text("Insulin needs: " + dayNeeds(item)).font(.footnote).foregroundColor(.secondary)
++                            }
+                         }.frame(minHeight: 44)
+                     }
+                     .disabled(store.busy)
+@@ -284,6 +298,14 @@ struct PresetRemindersView: View {
+         } message: { Text(store.errorMessage ?? "") }
+     }
+ 
++    /// CUSTOM (rdeboer180): "Mon 75%, Fri 60%, other days as saved" (patch 14).
++    private func dayNeeds(_ item: RecurringPresetReminder) -> String {
++        let names = Calendar.current.shortStandaloneWeekdaySymbols
++        let set = [2,3,4,5,6,7,1].filter { item.weekdays.contains($0) && item.insulinNeedsByWeekday[$0] != nil }
++            .map { names[$0 - 1] + " " + PresetReminderStore.percent(item.insulinNeedsByWeekday[$0]!) }
++        return (set + (set.count < item.weekdays.count ? ["other days as saved"] : [])).joined(separator: ", ")
++    }
++
+     private func days(_ values: Set<Int>) -> String {
+         let names = Calendar.current.shortStandaloneWeekdaySymbols
+         return [2,3,4,5,6,7,1].filter(values.contains).map { names[$0 - 1] }.joined(separator: ", ")
+@@ -300,13 +322,15 @@ private struct PresetReminderEditor: View {
+     @State private var time = Date()
+     @State private var enabled = true
+     @State private var startsAutomatically = true // CUSTOM (rdeboer180): patch 12
++    @State private var needsByWeekday: [Int: Double] = [:] // CUSTOM (rdeboer180): patch 14
+     @State private var errorMessage: String?
+ 
+     var body: some View {
+         NavigationView {
+             Form {
+                 Section {
+-                    Picker("Saved preset", selection: $presetID) {
++                    // CUSTOM (rdeboer180): a different preset drops the by-day numbers, which were set against the old one (patch 14).
++                    Picker("Saved preset", selection: Binding(get: { presetID }, set: { if $0 != presetID { needsByWeekday = [:] }; presetID = $0 })) {
+                         Text("Choose a preset").tag(Optional<UUID>.none)
+                         ForEach(presets, id: \.id) { preset in
+                             Text(preset.symbol + " " + preset.name).tag(Optional(preset.id))
+@@ -323,6 +347,10 @@ private struct PresetReminderEditor: View {
+                             set: { if $0 { weekdays.insert(day) } else { weekdays.remove(day) } }))
+                     }
+                 }
++                if startsAutomatically, !weekdays.isEmpty, let preset = presets.first(where: { $0.id == presetID }),
++                   RecurringPresetReminder.insulinNeedsRange.contains(preset.settings.effectiveInsulinNeedsScaleFactor) {
++                    insulinNeedsSection(preset) // CUSTOM (rdeboer180): patch 14
++                }
+                 Section {
+                     Text(startsAutomatically
+                          ? "Loop starts the preset within a few minutes of this time (only while Loop is running) and notifies you. It won't replace another override that is already set. Cancel it from the heart."
+@@ -341,6 +369,7 @@ private struct PresetReminderEditor: View {
+                 weekdays = existing?.weekdays ?? []
+                 enabled = existing?.enabled ?? true
+                 startsAutomatically = existing?.startsAutomatically ?? true
++                needsByWeekday = existing?.insulinNeedsByWeekday ?? [:]
+                 if let existing {
+                     time = Calendar.current.date(bySettingHour: existing.hour, minute: existing.minute, second: 0, of: Date()) ?? Date()
+                 }
+@@ -351,12 +380,42 @@ private struct PresetReminderEditor: View {
+         }
+     }
+ 
++    // CUSTOM (rdeboer180): insulin needs by weekday (patch 14). Every day starts as the saved
++    // preset; stepping a day away from it sets that day only. Revert: delete this method, its
++    // Form call, `needsByWeekday` and the two lines that read and save it.
++    private func insulinNeedsSection(_ preset: TemporaryScheduleOverridePreset) -> some View {
++        let own = preset.settings.effectiveInsulinNeedsScaleFactor
++        return Section {
++            ForEach([2,3,4,5,6,7,1].filter(weekdays.contains), id: \.self) { day in
++                let name = Calendar.current.weekdaySymbols[day - 1]
++                let value = needsByWeekday[day]
++                Stepper {
++                    HStack {
++                        Text(name)
++                        Spacer()
++                        Text(value == nil ? "As saved, " + PresetReminderStore.percent(own) : PresetReminderStore.percent(value!))
++                            .foregroundColor(value == nil ? .secondary : .primary)
++                    }
++                } onIncrement: {
++                    needsByWeekday[day] = RecurringPresetReminder.steppedInsulinNeeds(value, preset: own, up: true)
++                } onDecrement: {
++                    needsByWeekday[day] = RecurringPresetReminder.steppedInsulinNeeds(value, preset: own, up: false)
++                }
++                .accessibilityValue(value == nil ? "As saved, " + PresetReminderStore.percent(own) : PresetReminderStore.percent(value!))
++            }
++            if !needsByWeekday.isEmpty { Button("Set every day back to the saved preset") { needsByWeekday = [:] } }
++        } header: { Text("Insulin needs by day") } footer: {
++            Text("Used only when Loop starts this preset on that day. Below 100%, Loop gives less insulin: it scales basal, carb ratio and sensitivity together. The target range and duration stay as saved. Starting the preset from the heart uses the saved number.")
++        }
++    }
++
+     private func save() {
+         guard let presetID else { return }
+         let c = Calendar.current.dateComponents([.hour, .minute], from: time)
+         let item = RecurringPresetReminder(id: existing?.id ?? UUID(), presetID: presetID, weekdays: weekdays,
+                                           hour: c.hour ?? 0, minute: c.minute ?? 0, enabled: enabled,
+-                                          startsAutomatically: startsAutomatically)
++                                          startsAutomatically: startsAutomatically,
++                                          insulinNeedsByWeekday: needsByWeekday.filter { weekdays.contains($0.key) })
+         var values = store.reminders
+         if let index = values.firstIndex(where: { $0.id == item.id }) { values[index] = item }
+         else { values.append(item) }
+diff --git a/LoopKit/LoopKit/CarbKit/MealTools.swift b/LoopKit/LoopKit/CarbKit/MealTools.swift
+index b4373e3..52413c9 100644
+--- a/LoopKit/LoopKit/CarbKit/MealTools.swift
++++ b/LoopKit/LoopKit/CarbKit/MealTools.swift
+@@ -184,14 +184,24 @@ public struct RecurringPresetReminder: Codable, Equatable, Identifiable {
+     /// asking for a review. Defaults to true, including for reminders saved before
+     /// this field existed. Revert: delete this property and its decoding line.
+     public var startsAutomatically: Bool
++    /// CUSTOM (rdeboer180): insulin needs for one weekday's automatic start (patch 14),
++    /// keyed by calendar weekday (1 = Sunday), 1.0 = 100%. A weekday with no entry starts
++    /// the preset exactly as saved, so an empty dictionary changes nothing. Builds without
++    /// this field ignore it. Revert: delete this property, its decoding line and the
++    /// `insulinNeeds` members below.
++    public var insulinNeedsByWeekday: [Int: Double]
+ 
+-    public init(id: UUID = UUID(), presetID: UUID, weekdays: Set<Int>, hour: Int, minute: Int, enabled: Bool = true, startsAutomatically: Bool = true) {
++    /// Narrower than Loop's own 10–200%, because these start unattended.
++    public static let insulinNeedsRange: ClosedRange<Double> = 0.3...1.3
++
++    public init(id: UUID = UUID(), presetID: UUID, weekdays: Set<Int>, hour: Int, minute: Int, enabled: Bool = true, startsAutomatically: Bool = true, insulinNeedsByWeekday: [Int: Double] = [:]) {
+         self.id = id; self.presetID = presetID; self.weekdays = weekdays
+         self.hour = hour; self.minute = minute; self.enabled = enabled
+         self.startsAutomatically = startsAutomatically
++        self.insulinNeedsByWeekday = insulinNeedsByWeekday
+     }
+ 
+-    private enum CodingKeys: String, CodingKey { case id, presetID, weekdays, hour, minute, enabled, startsAutomatically }
++    private enum CodingKeys: String, CodingKey { case id, presetID, weekdays, hour, minute, enabled, startsAutomatically, insulinNeedsByWeekday }
+ 
+     public init(from decoder: Decoder) throws {
+         let c = try decoder.container(keyedBy: CodingKeys.self)
+@@ -203,10 +213,29 @@ public struct RecurringPresetReminder: Codable, Equatable, Identifiable {
+         enabled = try c.decode(Bool.self, forKey: .enabled)
+         // CUSTOM (rdeboer180): reminders saved by earlier builds start automatically.
+         startsAutomatically = try c.decodeIfPresent(Bool.self, forKey: .startsAutomatically) ?? true
++        insulinNeedsByWeekday = try c.decodeIfPresent([Int: Double].self, forKey: .insulinNeedsByWeekday) ?? [:]
+     }
+ 
+     public var isValid: Bool {
+         !weekdays.isEmpty && weekdays.isSubset(of: Set(1...7)) && (0...23).contains(hour) && (0...59).contains(minute)
++            && insulinNeedsByWeekday.allSatisfy { (1...7).contains($0.key) && $0.value.isFinite && Self.insulinNeedsRange.contains($0.value) }
++    }
++
++    /// CUSTOM (rdeboer180): the insulin needs set for the weekday `occurrence` falls on, or
++    /// nil to start the preset as saved. Pass the scheduled time, not "now", so a start a few
++    /// minutes past midnight still uses its own day. Out-of-range values are ignored.
++    public func insulinNeeds(for occurrence: Date, calendar: Calendar = .current) -> Double? {
++        guard let value = insulinNeedsByWeekday[calendar.component(.weekday, from: occurrence)],
++              value.isFinite, Self.insulinNeedsRange.contains(value) else { return nil }
++        return value
++    }
++
++    /// CUSTOM (rdeboer180): one 5-point step up or down from `current`, on whole percents and
++    /// inside `insulinNeedsRange`. Returns nil when it lands on the preset's own value.
++    public static func steppedInsulinNeeds(_ current: Double?, preset: Double, up: Bool) -> Double? {
++        let percent = ((current ?? preset) * 100).rounded() + (up ? 5 : -5)
++        let bounded = min(max(percent / 100, insulinNeedsRange.lowerBound), insulinNeedsRange.upperBound)
++        return (bounded * 100).rounded() == (preset * 100).rounded() ? nil : bounded
+     }
+ 
+     /// Calendar components intentionally omit timezone: reminders follow local time.

@@ -111,6 +111,27 @@ struct MealToolsChecks {
         } else { require(false, "Spring-forward day still has an occurrence") }
         var off = reminder; off.enabled = false
         require(off.latestOccurrence(atOrBefore: at(2026, 11, 16, 10, 0), calendar: cal) == nil, "Disabled reminders never occur")
+
+        // Insulin needs by weekday (patch 14). 2026-11-16 is a Monday (2), 2026-11-20 a Friday (6).
+        require(reminder.insulinNeedsByWeekday.isEmpty, "New reminders start the preset as saved")
+        require(upgraded.insulinNeedsByWeekday.isEmpty && upgraded.insulinNeeds(for: at(2026, 11, 20, 9, 30), calendar: cal) == nil, "Older saved reminders keep starting the preset as saved")
+        var byDay = reminder; byDay.insulinNeedsByWeekday = [6: 0.6]
+        require(byDay.isValid && byDay.insulinNeeds(for: at(2026, 11, 20, 9, 30), calendar: cal) == 0.6, "Friday uses its own number")
+        require(byDay.insulinNeeds(for: at(2026, 11, 16, 9, 30), calendar: cal) == nil, "Monday stays as saved")
+        try require(try JSONDecoder().decode(RecurringPresetReminder.self, from: JSONEncoder().encode(byDay)) == byDay, "By-day numbers must survive relaunch")
+        var late = byDay; late.weekdays = [6]; late.hour = 23; late.minute = 55
+        let lateTime = late.latestOccurrence(atOrBefore: at(2026, 11, 21, 0, 4), calendar: cal)!
+        require(late.insulinNeeds(for: lateTime, calendar: cal) == 0.6, "A start just after midnight uses the scheduled day")
+        for bad in [0.29, 1.31, 0, -1, Double.nan, Double.infinity] {
+            var wrong = byDay; wrong.insulinNeedsByWeekday = [6: bad]
+            require(!wrong.isValid && wrong.insulinNeeds(for: at(2026, 11, 20, 9, 30), calendar: cal) == nil, "Out-of-range needs are rejected and never used")
+        }
+        var wrongDay = byDay; wrongDay.insulinNeedsByWeekday = [8: 0.6]
+        require(!wrongDay.isValid, "Only calendar weekdays can carry a number")
+        typealias R = RecurringPresetReminder
+        require(near(R.steppedInsulinNeeds(nil, preset: 0.8, up: false)!, 0.75), "First step down is 5 points below the preset")
+        require(R.steppedInsulinNeeds(0.75, preset: 0.8, up: true) == nil, "Stepping back to the preset clears the day")
+        require(near(R.steppedInsulinNeeds(0.31, preset: 0.8, up: false)!, 0.3) && near(R.steppedInsulinNeeds(1.28, preset: 0.8, up: true)!, 1.3), "Steps stop at the limits")
     }
 
     // MARK: - 🥜 Delayed metabolic response curve
